@@ -1,10 +1,10 @@
 function [fig, source_data] = plot_multirotor_configuration(geometry, options)
 %PLOT_MULTIROTOR_CONFIGURATION Restrained numbered and sign-colored schematic.
 %
-% Based on V1's thin-arm, filled-disk, tapered-thrust-marker drawing style.
-% Accepts V2 fields geometry.positions/directions (3-by-N) and optionally
-% V1 geometry.p/u. Reaction signs may be supplied as options.reaction_signs;
-% otherwise use the geometry field or V2 default_model for six rotors.
+% Draws thin arms, filled rotor disks, and tapered thrust markers.
+% Accepts the fields geometry.positions/directions (3-by-N) and optionally
+% geometry.p/u. Reaction signs may be supplied as options.reaction_signs;
+% otherwise use the geometry field or default_model for six rotors.
 % No P2/P3 restriction or structural symmetry assumption is made.
 %
 % Options: axes_handle, reaction_signs, show_legend (default true),
@@ -114,7 +114,7 @@ end
 
 function draw_numbered_labels(ax,p,u,rotor_radius,thrust_length,scale)
 %DRAW_NUMBERED_LABELS Offset labels in the camera plane to avoid disks.
-% Adapted from the original V1 plot_multirotor_configuration label layout.
+% Rotor label layout.
 n=size(p,2);
 forward=ax.CameraTarget(:)-ax.CameraPosition(:);
 forward=forward/norm(forward);

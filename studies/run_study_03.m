@@ -1,6 +1,6 @@
 function summary = run_study_03()
 %RUN_STUDY_03 Optimize P2/P3 with the existing multistart SQP solver.
-% Separate SQP results from any previously generated legacy GA runs.
+% Separate SQP results from any GA runs.
 % Finished SQP cases are reused; no Study 02 files are accessed.
 setup_project();
 s = study_03_settings();

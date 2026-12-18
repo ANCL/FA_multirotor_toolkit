@@ -1,9 +1,7 @@
 function figures = plot_study_04()
 %PLOT_STUDY_04 Plot saved unrestricted-P1 Study 04 trade-off results.
-%   The figure settings and pooled-front construction follow Toolkit 1's
-%   authority-effort plotting implementation, implemented locally here.
-%   Uses the V2 geometry, metric, and constraint functions unchanged.
-%   No optimization is performed; no legacy toolkit is required.
+%   Pools all stored SQP endpoints, extracts the Pareto front, and exports
+%   the figure and its data tables. No optimization is performed.
 
 setup_project();
 settings = study_04_settings();
@@ -24,9 +22,7 @@ points = load_feasible_endpoints(cases, result_dir, settings, model, numerics);
 points.nondominated = false(height(points), 1);
 points.duplicate = false(height(points), 1);
 
-% Same tolerance-based Pareto classification and near-duplicate suppression
-% as Toolkit 1's pooled authority-effort report. The original tolerance
-% setting was not included in the comparison archive; set locally below.
+% Classify the Pareto front and remove near-duplicates within a tolerance.
 for k = 1:numel(settings.pairs)
     pair_name = settings.pairs{k};
     rows = find(strcmp(points.pair, pair_name));
@@ -104,8 +100,8 @@ for k = 1:numel(settings.pairs)
     names{end+1,1} = pair_name; %#ok<AGROW>
     feasible_points(end+1,1) = sum(all_rows); %#ok<AGROW>
     pareto_points(end+1,1) = sum(front_rows); %#ok<AGROW>
-    pdf{end+1,1} = [output_base '.pdf']; %#ok<AGROW>
-    png{end+1,1} = [output_base '.png']; %#ok<AGROW>
+    pdf{end+1,1} = ['pareto_' pair_name '.pdf']; %#ok<AGROW>
+    png{end+1,1} = ['pareto_' pair_name '.png']; %#ok<AGROW>
 end
 
 figures = table(names, feasible_points, pareto_points, pdf, png, ...
@@ -115,7 +111,7 @@ disp(figures(:, 1:3));
 end
 
 function t = load_feasible_endpoints(cases, result_dir, settings, model, numerics)
-% Extract only candidate vectors recorded by the existing V2 SQP solver.
+% Extract only candidate vectors stored by the SQP solver.
 pair = cell(0,1);
 group = cell(0,1);
 case_file = cell(0,1);
@@ -196,7 +192,7 @@ t = table(pair, group, case_file, origin, start_number, ...
 end
 
 function [nondominated, duplicate] = classify_pareto(F, tolerance)
-% Toolkit 1 dominance test, expressed in minimization coordinates.
+% Tolerance-based dominance test in minimization coordinates.
 n = size(F, 1);
 valid = all(isfinite(F), 2);
 dominated = false(n, 1);
@@ -211,7 +207,7 @@ end
 nondominated = valid & ~dominated;
 duplicate = false(n, 1);
 
-% Toolkit 1 suppresses points close in BOTH objective values and prefers
+% Remove points that are close in both objective values, preferring
 % higher authority in the authority-effort case (first coordinate -r_F0).
 candidates = find(nondominated);
 [~, order] = sortrows(F(candidates,:), 1:size(F,2));
@@ -305,7 +301,7 @@ legend(ax, h, 'Location', 'best', 'Orientation', 'vertical', ...
 end
 
 function apply_publication_axes(ax, style)
-% Same quantitative-axes settings as Toolkit 1's format_publication_axes.
+% Axes format shared by all trade-off plots.
 set(ax, 'FontSize', style.axes_font_size, ...
     'TickLabelInterpreter', 'latex', ...
     'LineWidth', style.axes_line_width, ...
@@ -323,8 +319,7 @@ ax.ZLabel.FontSize = style.label_font_size;
 end
 
 function style = study_04_plot_style()
-% Figure values transcribed from Toolkit 1's publication_style.m and
-% plot_pareto_runs.m; kept local to avoid adding style-file dependencies.
+% Figure size, fonts, and colors.
 style.figure_position = [2 2 8.8 6.2];  % centimeters
 style.axes_font_size = 8.0;
 style.label_font_size = 8.6;

@@ -1,6 +1,6 @@
 function summary = run_study_04()
 %RUN_STUDY_04 P1-only epsilon-constraint tradeoffs; restartable case files.
-% All cases use existing V2 metrics, physical constraints, and optimizers.
+% All cases use the shared metrics, constraints, and optimizers.
 setup_project();
 s = study_04_settings();
 [optimizer, label, key] = select_optimizer(s.solver);

@@ -8,7 +8,7 @@ s.objectives = {'r_F0', 'sigma_min', 'condition_number', 'hover_effort'};
 s.repeats = 1;
 s.random_seed = 20261103;
 
-% Use the same SQP protocol as Study 01, not the legacy GA budget.
+% Use the same SQP protocol as Study 01.
 s.sqp.starts = 16;
 s.sqp.max_iterations = 350;
 s.sqp.max_function_evaluations = 12000;

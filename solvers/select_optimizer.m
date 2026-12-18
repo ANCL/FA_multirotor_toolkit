@@ -1,5 +1,5 @@
 function [optimizer, label, key] = select_optimizer(solver)
-%SELECT_OPTIMIZER Resolve implemented V2 optimizers from a study setting.
+%SELECT_OPTIMIZER Resolve the optimizer from a study setting.
 key = lower(char(string(solver)));
 switch key
     case 'sqp'

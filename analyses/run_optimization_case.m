@@ -25,7 +25,7 @@ if strcmp(mode, 'resume') && ~isempty(file) && isfile(file)
     return;
 end
 if ~isfield(settings,'solver') || isempty(settings.solver)
-    settings.solver = 'ga_patternsearch'; % Legacy explicitly supplied settings.
+    settings.solver = 'ga_patternsearch'; % Settings supplied without a solver field.
 end
 [optimizer,~,~] = select_optimizer(settings.solver);
 result = optimizer(problem, model, numerics, settings, seed);

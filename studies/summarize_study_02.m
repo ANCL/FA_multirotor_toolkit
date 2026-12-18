@@ -1,6 +1,6 @@
 function summary = summarize_study_02()
 %SUMMARIZE_STUDY_02 Summarize saved analytical-bound discovery results.
-% No optimizer is called. Uses the V1-style rotor-disk schematic for plots.
+% No optimizer is called. Uses the rotor-disk schematic for plots.
 
 setup_project();
 s = study_02_settings();
