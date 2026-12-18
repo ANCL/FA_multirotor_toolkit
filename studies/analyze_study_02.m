@@ -2,8 +2,10 @@ function analysis = analyze_study_02()
 %ANALYZE_STUDY_02 Audit accepted P1 optima and export concise Study 02 results.
 % Read-only with respect to accepted Study 02 MAT files and the optimizer.
 % All individual measurements are retained in the audit CSVs.
-% The positive/negative joint-triad comparison is NOT a distinctness test or
-% evidence that geometrically similar optima form a connected family.
+% Two spin-independent measures test the analytical geometry of each bound:
+%   thrust_triad_deviation_deg : distance of the six thrust directions from
+%                                two triads spaced by 120 degrees about z_B,
+%   q_i = norm(cross(p_i,u_i)) : effective moment arm of each rotor.
 
 setup_project();
 model = default_model();
@@ -17,10 +19,8 @@ if ~isfolder(table_dir), mkdir(table_dir); end
 if settings.make_figures && ~isfolder(figure_dir), mkdir(figure_dir); end
 objectives = {'r_F0','sigma_min','condition_number'};
 signs = model.reaction_signs(:).';
-positive = find(signs==1);
-negative = find(signs==-1);
-if numel(signs)~=6 || numel(positive)~=3 || numel(negative)~=3
-    error('fa:Study02Signs','Expected three positive- and three negative-spin rotors.');
+if numel(signs)~=6
+    error('fa:Study02Signs','Expected six rotors.');
 end
 if ~isscalar(model.reaction_moment_ratio)
     error('fa:Study02Reaction','This analysis expects a scalar reaction-moment ratio.');
@@ -49,6 +49,8 @@ for k=1:3
     accepted = accepted_data{k};
     n = counts(k);
     reference = analytical_reference(objective);
+    thrust_points = zeros(6*n,2);
+    arm_points = zeros(6*n,2);
     for j=1:n
         entry = accepted(j);
         g = entry.geometry;
@@ -56,7 +58,6 @@ for k=1:3
         p = g.positions;
         u = g.directions;
         ell = g.radii(:).';
-        arm = p ./ ell;
         eta = rad2deg(g.elevation(:)).';
         alpha = rad2deg(g.alpha(:)).';
         beta = rad2deg(g.beta(:)).';
@@ -112,21 +113,14 @@ for k=1:3
         conical_residual = norm(force_gram-diag([8/3 8/3 2/3]),'fro');
         q_target = sqrt(1-model.reaction_moment_ratio^2);
 
-        ap = pair_angles(arm(:,positive));
-        an = pair_angles(arm(:,negative));
-        tp = pair_angles(u(:,positive));
-        tn = pair_angles(u(:,negative));
-        arm_shape = norm(sort(ap)-sort(an))/sqrt(3);
-        thrust_shape = norm(sort(tp)-sort(tn))/sqrt(3);
-        arm_spread_pos = max(ap)-min(ap);
-        arm_spread_neg = max(an)-min(an);
-        thrust_spread_pos = max(tp)-min(tp);
-        thrust_spread_neg = max(tn)-min(tn);
-        [joint_yaw,yaw_perm,yaw_deg,joint_so3,so3_perm] = ...
-            compare_spin_triads(p(:,positive),u(:,positive), ...
-                p(:,negative),u(:,negative));
-        az_pos = azimuth_gaps(p(:,positive));
-        az_neg = azimuth_gaps(p(:,negative));
+        [triad_deviation,aligned_phi] = thrust_triad_deviation(u);
+        % Figure points: projection of u_i with each triad aligned, and p_i
+        % resolved perpendicular to and along its own thrust direction.
+        points = 6*(j-1)+(1:6);
+        lateral = vecnorm(u(1:2,:),2,1);
+        thrust_points(points,:) = [lateral.*sind(aligned_phi); ...
+            lateral.*cosd(aligned_phi)].';
+        arm_points(points,:) = [q_vector; sum(p.*u,1)].';
 
         for i=1:6
             rotor_index = rotor_index+1;
@@ -172,34 +166,14 @@ for k=1:3
             'force_conical_reference_residual',conical_residual, ...
             'force_isotropy_residual_F',delta_f, ...
             'full_isotropy_residual_F',delta_A, ...
-            'arm_triad_shape_rms_deg',arm_shape, ...
-            'thrust_triad_shape_rms_deg',thrust_shape, ...
-            'arm_pos_mean_deg',mean(ap),'arm_neg_mean_deg',mean(an), ...
-            'arm_pos_spread_deg',arm_spread_pos, ...
-            'arm_neg_spread_deg',arm_spread_neg, ...
-            'thrust_pos_mean_deg',mean(tp),'thrust_neg_mean_deg',mean(tn), ...
-            'thrust_pos_spread_deg',thrust_spread_pos, ...
-            'thrust_neg_spread_deg',thrust_spread_neg, ...
-            'joint_triad_yaw_rms',joint_yaw, ...
-            'joint_triad_yaw_deg',yaw_deg, ...
-            'joint_triad_yaw_permutation',yaw_perm, ...
-            'joint_triad_SO3_rms',joint_so3, ...
-            'joint_triad_SO3_permutation',so3_perm, ...
+            'thrust_triad_deviation_deg',triad_deviation, ...
             'ell_min',min(ell),'ell_max',max(ell), ...
             'eta_min_deg',min(eta),'eta_max_deg',max(eta), ...
             'alpha_min_deg',min(alpha),'alpha_max_deg',max(alpha), ...
             'beta_min_deg',min(beta),'beta_max_deg',max(beta));
-        % Store ALL six effective moment arms and ALL twelve triad angles.
+        % Store ALL six effective moment arms.
         for h=1:6
             config.(sprintf('q_%d',h)) = q(h);
-        end
-        for h=1:3
-            config.(sprintf('arm_pos_pair_%d_deg',h)) = ap(h);
-            config.(sprintf('arm_neg_pair_%d_deg',h)) = an(h);
-            config.(sprintf('thrust_pos_pair_%d_deg',h)) = tp(h);
-            config.(sprintf('thrust_neg_pair_%d_deg',h)) = tn(h);
-            config.(sprintf('azimuth_pos_gap_%d_deg',h)) = az_pos(h);
-            config.(sprintf('azimuth_neg_gap_%d_deg',h)) = az_neg(h);
         end
         config_index = config_index+1;
         configuration_records{config_index} = config;
@@ -210,26 +184,24 @@ for k=1:3
     % Summarize configuration-level values, not untracked pooled rotors.
     rows = configuration_records(config_index-n+1:config_index);
     local = struct2table(vertcat(rows{:}));
-    % Compact manuscript summary: 1 row/objective, 8 columns total.
-    % rho values are maxima over the actual accepted sample, not KDE values.
+    % Compact manuscript summary: 1 row/objective. Ranges cover the complete
+    % accepted sample.
     summary_records{k} = struct( ...
         'objective',objective, ...
         'accepted',n, ...
         'median_relative_bound_gap_percent', ...
             100*median(local.absolute_bound_violation)/reference, ...
-        'median_q_min',median(local.q_min), ...
-        'median_force_isotropy_residual', ...
-            median(local.force_isotropy_residual_F), ...
-        'median_full_isotropy_residual', ...
-            median(local.full_isotropy_residual_F), ...
-        'max_rho_p_deg',max(local.arm_triad_shape_rms_deg), ...
-        'max_rho_u_deg',max(local.thrust_triad_shape_rms_deg), ...
-        'rho_p_lt_10_percent',100*mean(local.arm_triad_shape_rms_deg<10), ...
-        'rho_p_gt_10_percent',100*mean(local.arm_triad_shape_rms_deg>10), ...
-        'rho_u_lt_10_percent',100*mean(local.thrust_triad_shape_rms_deg<10), ...
-        'rho_u_gt_10_percent',100*mean(local.thrust_triad_shape_rms_deg>10));
-    plot_data{k} = [local.arm_triad_shape_rms_deg, ...
-                    local.thrust_triad_shape_rms_deg];
+        'min_triad_deviation_deg',min(local.thrust_triad_deviation_deg), ...
+        'median_triad_deviation_deg',median(local.thrust_triad_deviation_deg), ...
+        'max_triad_deviation_deg',max(local.thrust_triad_deviation_deg), ...
+        'min_moment_arm',min(local.q_min), ...
+        'max_moment_arm',max(local.q_max), ...
+        'min_arm_length',min(local.ell_min), ...
+        'max_arm_length',max(local.ell_max), ...
+        'max_force_isotropy_residual',max(local.force_isotropy_residual_F), ...
+        'max_full_isotropy_residual',max(local.full_isotropy_residual_F));
+    plot_data{k} = struct('thrust',thrust_points,'arm',arm_points, ...
+        'deviation',local.thrust_triad_deviation_deg,'moment_arm',local.q_min);
     fprintf('  %-17s %d designs; max gap %.3g; max physical violation %.3g\n', ...
         objective,n,max(local.absolute_bound_violation), ...
         max(local.physical_constraint_violation));
@@ -241,20 +213,20 @@ summary = struct2table(vertcat(summary_records{:}));
 writetable(rotors,fullfile(table_dir,'geometry_rotors.csv'));
 writetable(configurations,fullfile(table_dir,'geometry_configurations.csv'));
 writetable(summary,fullfile(table_dir,'study02_manuscript_summary.csv'));
-fprintf('\nStudy 02 triad mismatch at 10 degrees:\n');
+fprintf('\nStudy 02 geometry at the performance bounds:\n');
 for k=1:height(summary)
-    fprintf('  %-17s | rho_p <10: %.1f%%, >10: %.1f%% | rho_u <10: %.1f%%, >10: %.1f%%\n', ...
-        summary.objective{k}, summary.rho_p_lt_10_percent(k), ...
-        summary.rho_p_gt_10_percent(k), ...
-        summary.rho_u_lt_10_percent(k), summary.rho_u_gt_10_percent(k));
+    fprintf('  %-17s | triad deviation %.2f to %.2f deg | moment arm %.3f to %.3f\n', ...
+        summary.objective{k}, summary.min_triad_deviation_deg(k), ...
+        summary.max_triad_deviation_deg(k), ...
+        summary.min_moment_arm(k), summary.max_moment_arm(k));
 end
 if settings.make_figures
-    make_lollipop_figures(plot_data,figure_dir);
+    make_diversity_figures(plot_data,figure_dir);
 end
 analysis = struct('rotors',rotors,'configurations',configurations, ...
     'summary',summary);
 fprintf('Study 02 analysis: %d configurations | 3 CSV tables',height(configurations));
-if settings.make_figures, fprintf(' | 2 figures (PDF and PNG)'); end
+if settings.make_figures, fprintf(' | 6 figures (PDF and PNG)'); end
 fprintf('\nTables: %s\n',table_dir);
 if settings.make_figures, fprintf('Figures: %s\n',figure_dir); end
 end
@@ -292,125 +264,164 @@ if any(g.radii(:)<=0) || ...
 end
 end
 
-function values = pair_angles(v)
-pairs = [1 2;1 3;2 3];
-values = zeros(1,3);
-for h=1:3
-    values(h) = acosd(clamp(v(:,pairs(h,1)).'*v(:,pairs(h,2))));
-end
-end
-
-function gaps = azimuth_gaps(p)
-% Sorted cyclic gaps are yaw- and permutation-invariant. Undefined at pole.
-if any(vecnorm(p(1:2,:),2,1)<1e-8)
-    gaps = [NaN NaN NaN];
+function [deviation,aligned] = thrust_triad_deviation(u)
+%THRUST_TRIAD_DEVIATION Distance from two triads spaced by 120 degrees (deg).
+% phi is the angle from x_B to the projection of u onto the x_B-y_B plane.
+% All ten divisions of the six rotors into two triads are tested, so the
+% result does not depend on rotor numbering or spin. For each division, every
+% triad is compared with its closest equally spaced triad. The result is the
+% largest angular error of the best division. aligned contains phi after each
+% triad of that division is rotated onto 0, 120, and 240 degrees.
+if any(vecnorm(u(1:2,:),2,1)<1e-8)
+    deviation = NaN;   % phi is undefined for a vertical thrust direction
+    aligned = zeros(1,6);
     return;
 end
-az = sort(mod(atan2(p(2,:),p(1,:)),2*pi));
-gaps = sort(rad2deg([diff(az),az(1)+2*pi-az(3)]));
+phi = mod(rad2deg(atan2(u(2,:),u(1,:))),360);
+partners = nchoosek(2:6,2);
+deviation = inf;
+aligned = phi;
+for h=1:size(partners,1)
+    first = [1 partners(h,:)];
+    second = setdiff(1:6,first);
+    [e1,c1] = spacing_error(phi(first));
+    [e2,c2] = spacing_error(phi(second));
+    if max(e1,e2)<deviation
+        deviation = max(e1,e2);
+        aligned(first) = phi(first)-c1;
+        aligned(second) = phi(second)-c2;
+    end
+end
 end
 
-function [yaw_rms,yaw_perm,yaw_deg,so3_rms,so3_perm] = ...
-        compare_spin_triads(pp,up,pn,un)
-% Compare one positive and one negative triad using a SINGLE rotor pairing
-% for BOTH positions and thrust directions. Proper 3D rotations only.
-% This compares shape, not physical equivalence of opposite spin groups.
-orders = perms(1:3);
-yaw_rms = inf;
-so3_rms = inf;
-yaw_perm = '';
-so3_perm = '';
-yaw_deg = NaN;
-for h=1:size(orders,1)
-    order = orders(h,:);
-    p = pp(:,order);
-    u = up(:,order);
-    % Best common yaw rotation for the complete (position,thrust) triad.
-    correlation = sum(conj(complex(p(1,:),p(2,:))).* ...
-        complex(pn(1,:),pn(2,:)) + ...
-        conj(complex(u(1,:),u(2,:))).*complex(un(1,:),un(2,:)));
-    yaw = angle(correlation);
-    Rz = [cos(yaw),-sin(yaw),0;sin(yaw),cos(yaw),0;0,0,1];
-    d = sqrt((norm(Rz*p-pn,'fro')^2+norm(Rz*u-un,'fro')^2)/6);
-    if d<yaw_rms
-        yaw_rms = d;
-        yaw_perm = sprintf('%d%d%d',order);
-        yaw_deg = rad2deg(yaw);
-    end
-    % Best proper rigid rotation (SO(3)); lengths remain in positions.
-    C = [pn un]*[p u].';
-    [U,~,V] = svd(C);
-    R = U*diag([1 1 sign(det(U*V.'))])*V.';
-    d = sqrt((norm(R*p-pn,'fro')^2+norm(R*u-un,'fro')^2)/6);
-    if d<so3_rms
-        so3_rms = d;
-        so3_perm = sprintf('%d%d%d',order);
-    end
-end
+function [e,center] = spacing_error(phi)
+% Largest distance to the closest set of three angles spaced by 120 degrees.
+offset = sort(phi)-[0 120 240];
+e = (max(offset)-min(offset))/2;
+center = (max(offset)+min(offset))/2;
 end
 
 function y = clamp(x)
 y = max(-1,min(1,x));
 end
 
-function make_lollipop_figures(data,folder)
-% Empirical percentage per 1-degree bin, without smoothing or toolboxes.
-% Same bin edges across objectives; marker offsets only improve legibility.
-colors = [0 0.4470 0.7410; 0.8500 0.3250 0.0980; 0.4660 0.6740 0.1880];
-labels = {'$r_{\mathcal F_0}(f_h)$', ...
-          '$\sigma_{\min}(\bar A)$', '$C(\bar A)$'};
-axis_labels = {'$\rho_p\ ({}^\circ)$', '$\rho_u\ ({}^\circ)$'};
-filenames = {'geometry_arm_triad_mismatch', ...
-             'geometry_thrust_triad_mismatch'};
+function make_diversity_figures(data,folder)
+% Six separate panels for LaTeX subfigures. The minimum-singular-value and
+% condition-number designs are combined because both are isotropic.
+% Each panel is exported at its final printed size.
+blue = [0 0.4470 0.7410];
+orange = [0.8500 0.3250 0.0980];
+isotropic = struct('thrust',[data{2}.thrust;data{3}.thrust], ...
+    'arm',[data{2}.arm;data{3}.arm], ...
+    'deviation',[data{2}.deviation;data{3}.deviation], ...
+    'moment_arm',[data{2}.moment_arm;data{3}.moment_arm]);
 
-for metric=1:2
-    max_value = max(cellfun(@(v) max(v(:,metric)),data));
-    % Count every observation, including the largest value (last bin).
-    edges = 0:1:max(1,ceil(max_value));
-    x_limit = max(5,5*ceil(max_value/5));
-    fig = figure('Visible','off','Color','w', ...
-        'Units','centimeters','Position',[2 2 16 9]);
-    ax = axes('Parent',fig);
-    hold(ax,'on');
-    handles = gobjects(3,1);
-    max_percent = 0;
-    for k=1:3
-        values = data{k}(:,metric);
-        if any(~isfinite(values)) || any(values<0)
-            error('fa:Study02Plot','Expected finite nonnegative RMS angles.');
-        end
-        counts = histcounts(values,edges);
-        if sum(counts)~=numel(values)
-            error('fa:Study02Plot','Not all configurations were counted.');
-        end
-        percent = 100*counts/numel(values);
-        max_percent = max(max_percent,max(percent));
-        centers = edges(1:end-1)+0.5+(k-2)*0.20;
-        visible = counts>0;
-        handles(k) = stem(ax,centers(visible),percent(visible), ...
-            'Color',colors(k,:),'Marker','o', ...
-            'MarkerSize',3.5,'MarkerFaceColor',colors(k,:), ...
-            'LineWidth',0.85,'BaseValue',0);
+plot_thrust_directions(data{1}.thrust,blue,folder,'diversity_thrust_r_F0');
+plot_thrust_directions(isotropic.thrust,orange,folder,'diversity_thrust_isotropic');
+plot_arms(data{1}.arm,blue,folder,'diversity_arm_r_F0');
+plot_arms(isotropic.arm,orange,folder,'diversity_arm_isotropic');
+
+labels = {'$J_{\mathrm F}$','$J_{\sigma},\ J_{\mathrm C}$'};
+plot_distribution({data{1}.deviation,isotropic.deviation},{blue,orange}, ...
+    0:2:80,0:10:80,'$\Delta_\varphi\ ({}^\circ)$',labels,'northeast', ...
+    folder,'diversity_triad_deviation');
+plot_distribution({data{1}.moment_arm,isotropic.moment_arm},{blue,orange}, ...
+    (0:25)/25,0:0.2:1,'$\min_i\Vert p_i\times u_i\Vert_2$',labels,'northwest', ...
+    folder,'diversity_moment_arm');
+end
+
+function plot_thrust_directions(points,color,folder,name)
+% View from above: x_B points up and angles increase clockwise.
+[fig,ax] = geometry_axes([-1.32 1.32],[-1.12 1.24]);
+t = linspace(0,360,361);
+plot(ax,cosd(t),sind(t),'Color',[0.6 0.6 0.6],'LineWidth',0.6);
+scatter(ax,points(:,1),points(:,2),2,color,'filled','MarkerFaceAlpha',0.16);
+angles = [0 120 240];
+horizontal = {'center','left','right'};
+vertical = {'bottom','top','top'};
+for h=1:3
+    d = [sind(angles(h)) cosd(angles(h))];
+    plot(ax,[0 d(1)],[0 d(2)],'k--','LineWidth',0.5);
+    text(ax,1.05*d(1),1.05*d(2),sprintf('$%d^\\circ$',angles(h)), ...
+        'Interpreter','latex','FontSize',8, ...
+        'HorizontalAlignment',horizontal{h},'VerticalAlignment',vertical{h});
+end
+export_plot(fig,folder,name,'image');
+end
+
+function plot_arms(points,color,folder,name)
+% Horizontal axis: moment arm norm(cross(p_i,u_i)). Vertical axis: along u_i.
+[fig,ax] = geometry_axes([-0.80 1.84],[-1.28 1.08]);
+t = linspace(-90,90,181);
+plot(ax,cosd(t),sind(t),'Color',[0.6 0.6 0.6],'LineWidth',0.6);
+plot(ax,[0 0],[-1 1],'Color',[0.6 0.6 0.6],'LineWidth',0.6);
+scatter(ax,points(:,1),points(:,2),2,color,'filled','MarkerFaceAlpha',0.16);
+plot(ax,[0 1],[0 0],'k--','LineWidth',0.5);
+plot(ax,[0 0],[0 0.45],'k-','LineWidth',1);
+plot(ax,0,0.45,'k^','MarkerSize',3.5,'MarkerFaceColor','k');
+text(ax,-0.08,0.34,'$u_i$','Interpreter','latex','FontSize',8, ...
+    'HorizontalAlignment','right');
+text(ax,1.08,0,'$90^\circ$','Interpreter','latex','FontSize',8);
+plot(ax,[0 1],[-1.02 -1.02],'k-','LineWidth',0.5);
+ticks = [0 0.5 1];
+for h=1:3
+    plot(ax,ticks(h)*[1 1],[-1.02 -1.06],'k-','LineWidth',0.5);
+    text(ax,ticks(h),-1.08,sprintf('$%g$',ticks(h)),'Interpreter','latex', ...
+        'FontSize',8,'HorizontalAlignment','center','VerticalAlignment','top');
+end
+export_plot(fig,folder,name,'image');
+end
+
+function [fig,ax] = geometry_axes(x_limits,y_limits)
+fig = figure('Visible','off','Color','w', ...
+    'Units','centimeters','Position',[2 2 4.0 3.6]);
+ax = axes('Parent',fig,'Units','normalized','Position',[0 0 1 1]);
+hold(ax,'on');
+axis(ax,'equal');
+axis(ax,[x_limits y_limits]);
+axis(ax,'off');
+end
+
+function plot_distribution(values,colors,edges,ticks,axis_label,labels, ...
+        legend_location,folder,name)
+% Percentage of designs per bin. Every configuration must be counted.
+fig = figure('Visible','off','Color','w', ...
+    'Units','centimeters','Position',[2 2 8.8 3.6]);
+ax = axes('Parent',fig);
+hold(ax,'on');
+handles = gobjects(2,1);
+width = edges(2)-edges(1);
+for k=1:2
+    v = values{k};
+    if any(~isfinite(v)) || min(v)<edges(1) || max(v)>edges(end)+1e-9
+        error('fa:Study02Plot','Values outside the plotted range in %s.',name);
     end
-    hold(ax,'off');
-    xlim(ax,[0 x_limit]);
-    ylim(ax,[0 max(1,1.1*max_percent)]);
-    xlabel(ax,axis_labels{metric},'Interpreter','latex');
-    ylabel(ax,'Configurations (\%)','Interpreter','latex');
-    legend(ax,handles,labels,'Interpreter','latex', ...
-        'Location','northeast','Box','off');
-    set(ax,'FontName','Helvetica','FontSize',10, ...
-        'Box','off','TickDir','out','LineWidth',0.8);
-    ax.YGrid='on';
-    ax.GridAlpha=0.12;
-    export_plot(fig,folder,filenames{metric});
+    counts = histcounts(min(v,edges(end)),edges);
+    if sum(counts)~=numel(v)
+        error('fa:Study02Plot','Not all configurations were counted.');
+    end
+    handles(k) = bar(ax,edges(1:end-1)+width/2,100*counts(:).'/numel(v),1, ...
+        'FaceColor',colors{k},'EdgeColor','w','LineWidth',0.3);
 end
+hold(ax,'off');
+xlim(ax,[edges(1) edges(end)]);
+set(ax,'XTick',ticks);
+set(ax,'FontSize',8,'TickLabelInterpreter','latex', ...
+    'Box','off','TickDir','out','LineWidth',0.75,'Layer','top', ...
+    'YGrid','on','GridAlpha',0.12);
+xlabel(ax,axis_label,'Interpreter','latex','FontSize',8.6);
+ylabel(ax,'Configurations (\%)','Interpreter','latex','FontSize',8.6);
+legend(ax,handles,labels,'Interpreter','latex','FontSize',7.8, ...
+    'Location',legend_location,'Box','off');
+export_plot(fig,folder,name,'vector');
 end
 
-function export_plot(fig,folder,name)
+function export_plot(fig,folder,name,content)
+% Scatter panels use a high-resolution image to keep the PDF small.
 try
-    exportgraphics(fig,fullfile(folder,[name '.png']),'Resolution',300);
-    exportgraphics(fig,fullfile(folder,[name '.pdf']),'ContentType','vector');
+    exportgraphics(fig,fullfile(folder,[name '.png']),'Resolution',600);
+    exportgraphics(fig,fullfile(folder,[name '.pdf']), ...
+        'ContentType',content,'Resolution',600);
 catch
     saveas(fig,fullfile(folder,[name '.png']));
     print(fig,fullfile(folder,[name '.pdf']),'-dpdf','-painters');
