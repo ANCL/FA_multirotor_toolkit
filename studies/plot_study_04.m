@@ -333,5 +333,5 @@ style.axes_line_width = 0.75;
 style.grid_alpha = 0.12;
 style.minor_grid_alpha = 0.06;
 style.blue = [0.18 0.40 0.61];
-style.pareto_tolerance = 1e-6;  % Legacy value unavailable in source archive.
+style.pareto_tolerance = 2e-4;  % Treats runs at the same authority threshold as equal.
 end
