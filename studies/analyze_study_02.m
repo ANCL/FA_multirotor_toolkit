@@ -309,8 +309,8 @@ function make_diversity_figures(data,folder)
 % Six separate panels for LaTeX subfigures. The minimum-singular-value and
 % condition-number designs are combined because both are isotropic.
 % Each panel is exported at its final printed size.
-blue = [0 0.4470 0.7410];
-orange = [0.8500 0.3250 0.0980];
+blue = [0.18 0.40 0.61];
+orange = [0.78 0.48 0.18];
 isotropic = struct('thrust',[data{2}.thrust;data{3}.thrust], ...
     'arm',[data{2}.arm;data{3}.arm], ...
     'deviation',[data{2}.deviation;data{3}.deviation], ...
