@@ -420,8 +420,16 @@ function export_plot(fig,folder,name,content)
 % Scatter panels use a high-resolution image to keep the PDF small.
 try
     exportgraphics(fig,fullfile(folder,[name '.png']),'Resolution',600);
-    exportgraphics(fig,fullfile(folder,[name '.pdf']), ...
-        'ContentType',content,'Resolution',600);
+    if strcmp(content,'image')
+        set(fig,'Units','centimeters');
+        size_cm = fig.Position(3:4);
+        set(fig,'PaperUnits','centimeters','PaperSize',size_cm, ...
+            'PaperPosition',[0 0 size_cm],'InvertHardcopy','off');
+        print(fig,fullfile(folder,[name '.pdf']),'-dpdf','-opengl','-r600');
+    else
+        exportgraphics(fig,fullfile(folder,[name '.pdf']), ...
+            'ContentType',content,'Resolution',600);
+    end
 catch
     saveas(fig,fullfile(folder,[name '.png']));
     print(fig,fullfile(folder,[name '.pdf']),'-dpdf','-painters');
