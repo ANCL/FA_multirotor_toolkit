@@ -1,15 +1,13 @@
 function summary = summarize_study_02()
 %SUMMARIZE_STUDY_02 Summarize saved analytical-bound discovery results.
-% No optimizer is called. Uses the rotor-disk schematic for plots.
+% No optimizer is called.
 
 setup_project();
 s = study_02_settings();
 root = fileparts(fileparts(mfilename('fullpath')));
 folder = fullfile(root,'results','study_02');
 tables_folder = fullfile(folder,'tables');
-figures_folder = fullfile(folder,'figures');
 if ~isfolder(tables_folder), mkdir(tables_folder); end
-if s.make_figures && ~isfolder(figures_folder), mkdir(figures_folder); end
 
 result_rows=cell(0,13);
 rotor_rows=cell(0,13);
@@ -59,9 +57,6 @@ for i=1:numel(s.objectives)
     status_rows(end+1,:)={objective,numel(accepted),counts.saved, ... %#ok<AGROW>
         counts.qualifying,counts.duplicates,counts.failed, ...
         counts.stagnation,med,stop_reason};
-    if s.make_figures && ~isempty(accepted)
-        plot_gallery(accepted,objective,figures_folder);
-    end
 end
 results=cell2table(result_rows,'VariableNames',{ ...
     'objective','config_id','attempt_number','normalization_group', ...
@@ -88,43 +83,8 @@ for i=1:height(status)
         status.duplicates(i),status.stop_reason{i});
 end
 fprintf('Tables: %s\n',tables_folder);
-if s.make_figures, fprintf('Figures: %s\n',figures_folder); end
 end
 
 function s=sign_of_rotor(i)
 if i<=3, s=1; else, s=-1; end
-end
-
-function plot_gallery(accepted,objective,folder)
-n=min(6,numel(accepted));
-fig=figure('Visible','off','Color','w','Position',[100 100 1350 800]);
-t=tiledlayout(fig,2,3,'TileSpacing','compact','Padding','compact');
-for i=1:n
-    ax=nexttile(t,i);
-    options=struct('axes_handle',ax,'show_legend',false, ...
-        'view',[38 30],'axis_limits',[-1.4 1.4 -1.4 1.4 -1.4 1.4]);
-    plot_multirotor_configuration(accepted(i).geometry,options);
-    title(ax,sprintf('Configuration %d  |  gap %.3g%%', ...
-        i,100*accepted(i).relative_bound_gap), ...
-        'FontSize',10,'FontWeight','normal','Interpreter','none');
-end
-% One figure-wide legend; every rotor remains numbered in its own panel.
-cp=[0.38 0.57 0.74]; cn=[0.78 0.56 0.32];
-annotation(fig,'ellipse',[0.38 0.953 0.014 0.023], ...
-    'FaceColor',cp,'EdgeColor','none');
-annotation(fig,'textbox',[0.397 0.943 0.10 0.043], ...
-    'String','$s_i=+1$','Interpreter','latex', ...
-    'EdgeColor','none','FontSize',10,'FitBoxToText','off');
-annotation(fig,'ellipse',[0.51 0.953 0.014 0.023], ...
-    'FaceColor',cn,'EdgeColor','none');
-annotation(fig,'textbox',[0.527 0.943 0.10 0.043], ...
-    'String','$s_i=-1$','Interpreter','latex', ...
-    'EdgeColor','none','FontSize',10,'FitBoxToText','off');
-filename=fullfile(folder,sprintf('%s_first_six.png',objective));
-try
-    exportgraphics(fig,filename,'Resolution',200);
-catch
-    saveas(fig,filename);
-end
-close(fig);
-end
+end\n
