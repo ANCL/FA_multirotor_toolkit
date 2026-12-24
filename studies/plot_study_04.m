@@ -62,7 +62,7 @@ for k = 1:numel(settings.pairs)
         [x, y, x_label, y_label] = axes_for_pair(points, pair_name);
         h(1) = plot(ax, x(all_rows), y(all_rows), '.', ...
             'Color', [0 0 0], 'MarkerSize', 3.0, ...
-            'DisplayName', '$\mathrm{All\ feasible\ runs}$');
+            'DisplayName', '$\mathrm{Feasible\ solutions}$');
 
         xf = x(front_rows);
         yf = y(front_rows);
@@ -74,7 +74,7 @@ for k = 1:numel(settings.pairs)
             'Color', style.blue, 'LineWidth', 0.85, ...
             'MarkerSize', 3.5, 'MarkerFaceColor', style.blue, ...
             'MarkerEdgeColor', style.blue, ...
-            'DisplayName', '$\mathrm{Pareto\ front}$');
+            'DisplayName', '$\mathrm{Sampled\ Pareto\ front}$');
 
         xlabel(ax, x_label, 'Interpreter', 'latex');
         ylabel(ax, y_label, 'Interpreter', 'latex');
